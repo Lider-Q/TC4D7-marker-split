@@ -39,4 +39,5 @@ Existing outputs are never overwritten. Use a new path after each review.
 
 No vendor code, data, weights or bundled dependencies. For unrelated downstream
 deployment tooling see [Infineon AURIX resources](https://github.com/Infineon/deepcraft-model-zoo-for-aurix).
-No vendor utility is required here. No open-source license has been granted yet.
+No vendor utility is required here. This standalone tool is distributed under the [MIT License](LICENSE).
+It is an independent project, not a vendor or university release.
