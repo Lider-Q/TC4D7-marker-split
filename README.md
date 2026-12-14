@@ -5,6 +5,23 @@ true-source CI split script: the file hashing, class counts and cross-split
 checks are retained. A portable CSV replaces fixed capture IDs and the
 project-specific audit loader. No training, model conversion or board runtime.
 
+## Why the split check changed
+
+A capture can be copied into several folders or reviewed twice under different
+names. Splitting by filename alone could put frames from one recording in both
+training and evaluation, or give identical images contradictory labels.
+
+The guard now rejects a session ID assigned to multiple splits. It also groups
+files by SHA-256 before writing the manifest. If binary labels disagree, every
+copy is quarantined, including matches found through review rows. If labels
+agree but the same bytes remain in different train, val or test sets, the run
+fails instead. Copies within one split are retained.
+
+Extracting these checks from a capture-specific workflow makes them testable
+without the original recordings or a training environment. Run
+`python -B -m unittest -v test_marker_split` to reproduce the checks with
+synthetic frames. They do not detect near duplicates or validate model quality.
+
 ## Run (Python 3.10+, standard library only)
 
     python -B -m unittest -v
