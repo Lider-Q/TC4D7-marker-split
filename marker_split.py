@@ -25,27 +25,30 @@ def stats(rows: list[dict]) -> dict:
     }
 
 
-
-def check_overlap(digest_members):
-    cross_split_duplicates = []
-    label_conflicts = []
-    for digest, members in digest_members.items():
-        splits = sorted({m["split"] for m in members})
-        if len(splits) > 1:
-            cross_split_duplicates.append({"sha256": digest, "members": members})
-        labels = sorted({m["label"] for m in members})
-        if len(labels) > 1:
-            label_conflicts.append({"sha256": digest, "members": members, "labels": labels})
-
-    if cross_split_duplicates:
+def check_overlap(digest_members, lines=None):
+    label_conflicts = 0
+    conflicts = 0
+    examples = []
+    for members in digest_members.values():
+        if len({row["label"] for row in members}) > 1:
+            label_conflicts += 1
+        first = {}
+        for row in members:
+            line = lines[row["session_id"], row["frame_id"]] if lines is not None else None
+            first.setdefault(row["split"], line)
+        if len(first) > 1:
+            conflicts += 1
+            if lines is not None and len(examples) < 5:
+                examples.append(", ".join(f"{split} line {line}" for split, line in first.items()))
+    if conflicts:
         raise RuntimeError(
-            f"true-source split has {len(cross_split_duplicates)} exact duplicate hashes across splits"
+            f"true-source split has {conflicts} exact duplicate hashes across splits"
+            + "".join(f"\n{example}" for example in examples)
         )
     if label_conflicts:
         raise RuntimeError(
-            f"true-source split has {len(label_conflicts)} identical-image label conflicts after quarantine"
+            f"true-source split has {label_conflicts} identical-image label conflicts after quarantine"
         )
-
 
 
 FIELDS = "split session_id frame_id image label x y hard_negative".split()
@@ -54,33 +57,42 @@ FIELDS = "split session_id frame_id image label x y hard_negative".split()
 def build(source, destination=None):
     """Validate and summarize rows. Only write when given a destination."""
     assignments = {}
-    seen = set()
+    seen = {}
     groups = defaultdict(list)
     with source.open(encoding="utf-8-sig", newline="") as f:
         reader = csv.DictReader(f)
         if reader.fieldnames != FIELDS:
             raise ValueError("expected: " + ",".join(FIELDS))
-        for i, row in enumerate(reader, 2):
+        for row in reader:
+            i = reader.line_num
             if None in row or any(not (v or "").strip() for v in row.values()):
-                raise ValueError(f"invalid columns: row {i}")
+                raise ValueError(f"invalid columns: line {i}")
             sid, split = row["session_id"].strip(), row["split"]
             row["session_id"] = sid
             if split not in ("train", "val", "test", "review"):
-                raise ValueError(f"invalid split: row {i}")
-            if assignments.setdefault(sid, split) != split:
-                raise ValueError(f"source spans splits: row {i}")
+                raise ValueError(f"invalid split: line {i}")
+            previous, line = assignments.setdefault(sid, (split, i))
+            if previous != split:
+                raise ValueError(f"source spans splits: {split} line {i}, {previous} line {line}")
             row["frame_id"] = row["frame_id"].strip()
             key = sid, row["frame_id"]
             if key in seen:
-                raise ValueError(f"duplicate frame ID: row {i}")
-            seen.add(key)
+                raise ValueError(f"duplicate frame ID: line {i}, first seen on line {seen[key]}")
+            seen[key] = i
             if (row["label"], row["hard_negative"]) not in {
                 ("0", "0"), ("0", "1"), ("1", "0")
-            } or not all(math.isfinite(float(row[k])) for k in ("x", "y")):
-                raise ValueError(f"invalid annotation: row {i}")
+            }:
+                raise ValueError(f"invalid annotation: line {i}")
+            for axis in ("x", "y"):
+                try:
+                    valid = math.isfinite(float(row[axis]))
+                except ValueError:
+                    valid = False
+                if not valid:
+                    raise ValueError(f"invalid {axis} coordinate: line {i}")
             path = (source.parent / row["image"]).resolve(strict=True)
             if not path.is_file() or not path.stat().st_size:
-                raise ValueError(f"empty or invalid file: row {i}")
+                raise ValueError(f"empty or invalid file: line {i}")
             row["image"] = str(path)
             groups[sha256(path)].append(row)
 
@@ -95,7 +107,7 @@ def build(source, destination=None):
         review_only += len(rows) - len(active)
         if active:
             kept[digest] = active
-    check_overlap(kept)
+    check_overlap(kept, seen)
     output = [r for rows in kept.values() for r in rows]
     counts = {}
     for split in ("train", "val", "test"):

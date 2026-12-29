@@ -78,13 +78,32 @@ class SplitTests(unittest.TestCase):
 
     def test_duplicate_frame_with_padding(self):
         self.rows[1][2] = " 0 "
-        with self.assertRaisesRegex(ValueError, "duplicate frame ID"):
+        with self.assertRaisesRegex(ValueError, "duplicate frame ID.*line 3.*line 2"):
             self.run_build()
         self.assertFalse(self.dest.exists())
 
+    def test_overlap_identifies_both_splits_after_blank_lines(self):
+        self.rows.append(["val", "extra", "2", "train0.pgm", "0", "0", "0", "1"])
+        with self.src.open("w", newline="") as f:
+            csv.writer(f).writerows([FIELDS, [], *self.rows])
+        result = self.cli("--check-only")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("train line 3", result.stderr)
+        self.assertIn("val line 9", result.stderr)
+        self.assertNotIn("train0.pgm", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_coordinate_error_points_to_column_and_physical_line(self):
+        self.rows[0][2] = "frame\nzero"
+        for value in ("unknown", "NaN", "inf"):
+            self.rows[2][6] = value
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "invalid y.*line 5"):
+                self.run_build()
+            self.assertFalse(self.dest.exists())
+
     def test_source(self):
         self.rows[2][1] = "train-run"
-        with self.assertRaisesRegex(ValueError, "source spans"):
+        with self.assertRaisesRegex(ValueError, "source spans.*val line 4.*train line 2"):
             self.run_build()
 
     def test_quarantine(self):

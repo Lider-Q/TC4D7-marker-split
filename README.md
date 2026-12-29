@@ -59,6 +59,13 @@ matches across splits fail the run. Same-split duplicates remain. The tool
 does not infer provenance, decode images, detect near duplicates, check
 coordinate disagreements or prove independence. Inspect source IDs manually.
 
+When a source spans splits or a frame ID repeats, the error identifies
+both CSV lines. For exact image matches across splits, the error includes
+the total number of conflicting hashes and shows the first line in each
+affected split for up to five groups. Line numbers count blank lines and
+refer to the final physical line of a quoted multiline record. Correct the
+source assignments or annotations and run `--check-only` again.
+
 The output CSV uses the same fields and absolute image paths. Keep it private.
 Existing outputs are never overwritten. Use a new path after each review.
 
