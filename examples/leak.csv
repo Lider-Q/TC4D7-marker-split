@@ -1,0 +1,8 @@
+split,session_id,frame_id,image,label,x,y,hard_negative
+train,train-run,001,frames/train-0.pgm,0,0,0,1
+train,train-run,002,frames/train-1.pgm,1,2,2,0
+val,val-run,001,frames/val-0.pgm,0,0,0,1
+val,val-run,002,frames/val-1.pgm,1,4,2,0
+test,test-run,001,frames/test-0.pgm,0,0,0,1
+test,test-run,002,frames/test-1.pgm,1,3,4,0
+val,copy-run,001,frames/train-1.pgm,1,2,2,0

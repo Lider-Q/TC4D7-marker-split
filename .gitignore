@@ -7,3 +7,15 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/verify.yml
+!/examples/
+!/examples/reviewed.csv
+!/examples/leak.csv
+!/examples/frames/
+!/examples/frames/train-0.pgm
+!/examples/frames/train-1.pgm
+!/examples/frames/val-0.pgm
+!/examples/frames/val-1.pgm
+!/examples/frames/test-0.pgm
+!/examples/frames/test-1.pgm
+!/examples/frames/ambiguous.pgm
+!/.gitattributes

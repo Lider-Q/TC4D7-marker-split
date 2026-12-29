@@ -24,6 +24,26 @@ synthetic frames. They do not detect near duplicates or validate model quality.
 
 ## Run (Python 3.10+, standard library only)
 
+Try both checks directly from the repository root. The examples contain
+seven synthetic 7×7 grayscale PGM files. A complete square outline plays
+the role of a marker. These fixtures illustrate the split rules only.
+
+    python marker_split.py examples/reviewed.csv --check-only --explain-quarantine
+
+Of nine input rows, lines 8 and 9 label the same image differently and
+are quarantined together. Line 10 is a review copy with a matching label.
+Six frames remain, one positive and one negative in each split.
+To save those six rows with portable paths, run
+
+    python marker_split.py examples/reviewed.csv demo-manifest.csv --relative-paths
+
+The second example deliberately fails with exit code 2. Lines 3 and 8
+use the same image in train and val under different source IDs.
+
+    python marker_split.py examples/leak.csv --check-only
+
+### Check your own files
+
     python -B -m unittest -v
     python marker_split.py reviewed.csv --check-only
     python marker_split.py reviewed.csv manifest.csv
@@ -100,7 +120,7 @@ Session IDs and filenames remain in the manifest.
 
 ## Scope
 
-No vendor code, data, weights or bundled dependencies. For unrelated downstream
+No vendor code, capture data, weights or bundled dependencies. For unrelated downstream
 deployment tooling see [Infineon AURIX resources](https://github.com/Infineon/deepcraft-model-zoo-for-aurix).
 No vendor utility is required here. This standalone tool is distributed under the [MIT License](LICENSE).
 It is an independent project, not a vendor or university release.

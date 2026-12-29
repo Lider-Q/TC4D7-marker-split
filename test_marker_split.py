@@ -10,6 +10,31 @@ from pathlib import Path
 from marker_split import FIELDS, build
 
 
+class ExampleTests(unittest.TestCase):
+    examples = Path(__file__).resolve().parent / "examples"
+
+    def test_reviewed_example_and_portable_round_trip(self):
+        with tempfile.TemporaryDirectory() as temp:
+            examples = Path(temp) / "examples"
+            examples.mkdir()
+            shutil.copyfile(self.examples / "reviewed.csv", examples / "reviewed.csv")
+            (examples / "frames").mkdir()
+            for name in ("ambiguous", "train-0", "train-1", "val-0", "val-1", "test-0", "test-1"):
+                filename = f"{name}.pgm"
+                shutil.copyfile(self.examples / "frames" / filename, examples / "frames" / filename)
+            manifest = Path(temp) / "demo.csv"
+            result = build(examples / "reviewed.csv", manifest, relative_paths=True)
+            self.assertEqual(result["input_frames"], 9)
+            self.assertEqual(result["quarantined_frames"], 2)
+            self.assertEqual(result["review_only_frames"], 1)
+            self.assertEqual(result["unique_output_images"], 6)
+            self.assertEqual(build(manifest)["counts"], result["counts"])
+
+    def test_leak_example_identifies_the_documented_rows(self):
+        with self.assertRaisesRegex(RuntimeError, "train line 3, val line 8"):
+            build(self.examples / "leak.csv")
+
+
 class SplitTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
