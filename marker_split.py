@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import math
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -70,8 +71,10 @@ def read_rows(stream):
         raise ValueError(f"invalid CSV at line {reader.line_num}: {exc}") from exc
 
 
-def build(source, destination=None, *, quarantine_log=None):
+def build(source, destination=None, *, quarantine_log=None, relative_paths=False):
     """Validate rows and optionally report conflicting labels to a text stream."""
+    if relative_paths and destination is None:
+        raise ValueError("--relative-paths requires a manifest destination")
     assignments = {}
     seen = {}
     groups = defaultdict(list)
@@ -135,6 +138,15 @@ def build(source, destination=None, *, quarantine_log=None):
     if destination is not None:
         # Restore input order after grouping duplicates and dropping review copies.
         output.sort(key=lambda row: seen[row["session_id"], row["frame_id"]])
+        if relative_paths:
+            base = destination.parent.resolve()
+            for row in output:
+                try:
+                    relative = os.path.relpath(row["image"], base)
+                except ValueError as exc:
+                    line = seen[row["session_id"], row["frame_id"]]
+                    raise ValueError(f"cannot make image path relative to destination at line {line}") from exc
+                row["image"] = Path(relative).as_posix()
         with destination.open("x", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=FIELDS)
             writer.writeheader()
@@ -159,11 +171,13 @@ if __name__ == "__main__":
                      help="validate and print the summary without creating a manifest")
     cli.add_argument("--explain-quarantine", action="store_true",
                      help="list conflicting labels and CSV lines on standard error")
+    cli.add_argument("--relative-paths", action="store_true",
+                     help="write image paths relative to the destination CSV directory")
     args = cli.parse_args()
     if args.check_only == (args.destination is not None):
         cli.error("provide either a destination or --check-only")
     try:
-        summary = build(args.source, args.destination,
+        summary = build(args.source, args.destination, relative_paths=args.relative_paths,
                         quarantine_log=sys.stderr if args.explain_quarantine else None)
         print(json.dumps(summary, indent=2))
     except (OSError, ValueError, RuntimeError, csv.Error) as exc:

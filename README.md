@@ -80,8 +80,23 @@ source assignments or annotations and run `--check-only` again.
 The output CSV keeps surviving frames in input order, including repeated
 frames within a split. A matching review copy never changes that order.
 An unterminated quoted field fails validation even at the end of the file.
-The output uses the same fields and absolute image paths. Keep it private.
+The output uses the same fields and defaults to absolute image paths. Keep it private.
 Existing outputs are never overwritten. Use a new path after each review.
+
+## Move a manifest with its images
+
+    python marker_split.py reviewed.csv manifests/split.csv --relative-paths
+
+Create the `manifests` directory first. With this option, an image originally
+at `frames/a.pgm` is written as `../frames/a.pgm` relative to the **output**
+CSV. Paths use forward slashes. Move the images and manifest together with
+their directory layout intact. From the new dataset directory, verify with
+`python marker_split.py manifests/split.csv --check-only`.
+
+The option requires a destination and does not copy any images. On Windows,
+keep the output and images on the same drive. Paths refer to resolved image
+files, so check links to folders outside your dataset before moving it.
+Session IDs and filenames remain in the manifest.
 
 ## Scope
 

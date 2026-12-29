@@ -1,5 +1,6 @@
 import csv
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -94,6 +95,43 @@ class SplitTests(unittest.TestCase):
         result = self.cli(self.dest)
         self.assertEqual(result.returncode, 2)
         self.assertIn("line 7", result.stderr)
+        self.assertFalse(self.dest.exists())
+
+    def test_relative_manifest_survives_moving_the_dataset(self):
+        root = self.src.parent
+        images = root / "frames, reviewed"
+        images.mkdir()
+        for row in self.rows:
+            image = images / row[3]
+            (root / row[3]).rename(image)
+            row[3] = str(image.relative_to(root))
+        summary = self.run_build()
+        with self.dest.open(encoding="utf-8", newline="") as f:
+            self.assertTrue(all(Path(r["image"]).is_absolute() for r in csv.DictReader(f)))
+        folder = root / "manifests"
+        folder.mkdir()
+        portable = folder / "split.csv"
+        result = self.cli(portable, "--relative-paths")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), summary)
+        with portable.open(encoding="utf-8", newline="") as f:
+            paths = [r["image"] for r in csv.DictReader(f)]
+        self.assertEqual(paths, ["../" + Path(r[3]).as_posix() for r in self.rows])
+        before = portable.read_bytes()
+        self.assertNotEqual(self.cli(portable, "--relative-paths").returncode, 0)
+        self.assertEqual(portable.read_bytes(), before)
+        with tempfile.TemporaryDirectory() as other:
+            moved = Path(other) / "dataset"
+            shutil.copytree(root, moved)
+            images.rename(root / "originals")
+            self.assertEqual(build(moved / "manifests" / "split.csv"), summary)
+
+    def test_relative_paths_require_an_output_location(self):
+        with self.assertRaisesRegex(ValueError, "destination"):
+            build(self.src, relative_paths=True)
+        result = self.cli("--check-only", "--relative-paths")
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("destination", result.stderr)
         self.assertFalse(self.dest.exists())
 
     def test_overlap(self):
