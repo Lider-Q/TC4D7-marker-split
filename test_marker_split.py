@@ -1,4 +1,7 @@
 import csv
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,6 +34,41 @@ class SplitTests(unittest.TestCase):
             self.assertEqual(len(list(csv.DictReader(f))), 6)
         with self.assertRaises(FileExistsError):
             self.run_build()
+
+    def cli(self, *args):
+        return subprocess.run(
+            [sys.executable, "-B", Path(__file__).with_name("marker_split.py"),
+             self.src, *args], capture_output=True, text=True, cwd=self.src.parent
+        )
+
+    def test_preflight_matches_build(self):
+        self.rows.append(["train", "other", "0", "train0.pgm", "0", "0", "0", "1"])
+        self.rows.append(["review", "review", "1", "val1.pgm", "1", "0", "0", "0"])
+        self.rows.append(["review", "review", "2", "copy.pgm", "1", "0", "0", "0"])
+        self.rows.append(["review", "review", "3", "copy.pgm", "0", "0", "0", "0"])
+        (self.src.parent / "copy.pgm").write_bytes(b"conflict")
+        with self.src.open("w", newline="") as f:
+            csv.writer(f).writerows([FIELDS, *self.rows])
+        before = set(self.src.parent.iterdir())
+        result = self.cli("--check-only")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(before, set(self.src.parent.iterdir()))
+        summary = json.loads(result.stdout)
+        self.assertEqual(summary, self.run_build())
+        self.assertEqual(summary["input_frames"], 10)
+        self.assertEqual(summary["quarantined_frames"], 2)
+        self.assertEqual(summary["review_only_frames"], 1)
+        self.assertEqual(summary["output_frames"], 7)
+        self.assertEqual(summary["unique_output_images"], 6)
+        self.assertEqual(summary["same_split_repeats"], 1)
+
+    def test_preflight_rejects_ambiguous_or_invalid_input(self):
+        self.src.write_text("bad header", encoding="utf-8")
+        for args in [(), (self.dest, "--check-only"), ("--check-only",)]:
+            result = self.cli(*args)
+            self.assertEqual(result.returncode, 2)
+            self.assertFalse(self.dest.exists())
+        self.assertIn("expected:", result.stderr)
 
     def test_overlap(self):
         (self.src.parent / "val0.pgm").write_bytes((self.src.parent / "train0.pgm").read_bytes())

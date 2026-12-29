@@ -25,7 +25,16 @@ synthetic frames. They do not detect near duplicates or validate model quality.
 ## Run (Python 3.10+, standard library only)
 
     python -B -m unittest -v
+    python marker_split.py reviewed.csv --check-only
     python marker_split.py reviewed.csv manifest.csv
+
+Use `--check-only` without a destination for a read-only preflight. Both
+commands apply the same validation and print the same JSON for unchanged
+inputs. Input frames are partitioned into quarantined frames (including any
+conflicting review copies), remaining review frames (`review_only_frames`)
+and output frames. `same_split_repeats` counts retained copies beyond the
+first for each digest. Subtract it from `output_frames` to get
+`unique_output_images`. A validation error exits nonzero.
 
 Tests create tiny synthetic images in a temporary directory. For real use,
 prepare a UTF-8 CSV with this exact header and one row per reviewed frame:

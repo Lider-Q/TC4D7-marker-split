@@ -51,7 +51,8 @@ def check_overlap(digest_members):
 FIELDS = "split session_id frame_id image label x y hard_negative".split()
 
 
-def build(source, destination):
+def build(source, destination=None):
+    """Validate and summarize rows. Only write when given a destination."""
     assignments = {}
     seen = set()
     groups = defaultdict(list)
@@ -85,11 +86,13 @@ def build(source, destination):
 
     kept = {}
     quarantine = []
+    review_only = 0
     for digest, rows in groups.items():
         if len({r["label"] for r in rows}) > 1:
             quarantine.append(digest)
             continue
         active = [r for r in rows if r["split"] != "review"]
+        review_only += len(rows) - len(active)
         if active:
             kept[digest] = active
     check_overlap(kept)
@@ -101,18 +104,32 @@ def build(source, destination):
             raise ValueError(f"{split} requires both classes")
     if not counts["train"]["hard_negative"]:
         raise ValueError("train requires a hard negative")
-    with destination.open("x", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
-        writer.writeheader()
-        writer.writerows(output)
-    return {"counts": counts, "quarantined_sha256": sorted(quarantine)}
+    if destination is not None:
+        with destination.open("x", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(f, fieldnames=FIELDS)
+            writer.writeheader()
+            writer.writerows(output)
+    return {
+        "counts": counts,
+        "input_frames": len(seen),
+        "quarantined_frames": sum(len(groups[digest]) for digest in quarantine),
+        "review_only_frames": review_only,
+        "output_frames": len(output),
+        "unique_output_images": len(kept),
+        "same_split_repeats": len(output) - len(kept),
+        "quarantined_sha256": sorted(quarantine),
+    }
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("source", type=Path)
-    cli.add_argument("destination", type=Path)
+    cli.add_argument("destination", nargs="?", type=Path)
+    cli.add_argument("--check-only", action="store_true",
+                     help="validate and print the summary without creating a manifest")
     args = cli.parse_args()
+    if args.check_only == (args.destination is not None):
+        cli.error("provide either a destination or --check-only")
     try:
         print(json.dumps(build(args.source, args.destination), indent=2))
     except (OSError, ValueError, RuntimeError, csv.Error) as exc:
