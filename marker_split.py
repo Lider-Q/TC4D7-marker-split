@@ -4,6 +4,7 @@ import csv
 import hashlib
 import json
 import math
+import sys
 from collections import defaultdict
 from pathlib import Path
 
@@ -54,8 +55,8 @@ def check_overlap(digest_members, lines=None):
 FIELDS = "split session_id frame_id image label x y hard_negative".split()
 
 
-def build(source, destination=None):
-    """Validate and summarize rows. Only write when given a destination."""
+def build(source, destination=None, *, quarantine_log=None):
+    """Validate rows and optionally report conflicting labels to a text stream."""
     assignments = {}
     seen = {}
     groups = defaultdict(list)
@@ -102,6 +103,12 @@ def build(source, destination=None):
     for digest, rows in groups.items():
         if len({r["label"] for r in rows}) > 1:
             quarantine.append(digest)
+            if quarantine_log is not None:
+                print(f"quarantined SHA-256 {digest}", file=quarantine_log)
+                for row in rows:
+                    line = seen[row["session_id"], row["frame_id"]]
+                    print(f"  {row['split']} line {line} label {row['label']}",
+                          file=quarantine_log)
             continue
         active = [r for r in rows if r["split"] != "review"]
         review_only += len(rows) - len(active)
@@ -139,10 +146,14 @@ if __name__ == "__main__":
     cli.add_argument("destination", nargs="?", type=Path)
     cli.add_argument("--check-only", action="store_true",
                      help="validate and print the summary without creating a manifest")
+    cli.add_argument("--explain-quarantine", action="store_true",
+                     help="list conflicting labels and CSV lines on standard error")
     args = cli.parse_args()
     if args.check_only == (args.destination is not None):
         cli.error("provide either a destination or --check-only")
     try:
-        print(json.dumps(build(args.source, args.destination), indent=2))
+        summary = build(args.source, args.destination,
+                        quarantine_log=sys.stderr if args.explain_quarantine else None)
+        print(json.dumps(summary, indent=2))
     except (OSError, ValueError, RuntimeError, csv.Error) as exc:
         cli.error(str(exc))

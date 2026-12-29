@@ -116,6 +116,41 @@ class SplitTests(unittest.TestCase):
         with self.dest.open(encoding="utf-8") as f:
             self.assertNotIn("train0.pgm", f.read())
 
+    def test_explain_quarantine_even_when_a_class_is_lost(self):
+        self.rows.append(["review", "private-run", "9", "train0.pgm", "1", "0", "0", "0"])
+        with self.src.open("w", newline="") as f:
+            csv.writer(f).writerows([FIELDS, [], *self.rows])
+        result = self.cli(self.dest, "--explain-quarantine")
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(result.stdout, "")
+        self.assertFalse(self.dest.exists())
+        self.assertIn("train requires both classes", result.stderr)
+        self.assertIn("train line 3 label 0", result.stderr)
+        self.assertIn("review line 9 label 1", result.stderr)
+        self.assertNotIn("private-run", result.stderr)
+        self.assertNotIn("train0.pgm", result.stderr)
+
+    def test_explanation_does_not_change_json_or_create_files(self):
+        self.rows.extend([
+            ["review", "audit", "1", "copy.pgm", "0", "0", "0", "0"],
+            ["review", "audit", "2", "copy.pgm", "1", "0", "0", "0"],
+        ])
+        (self.src.parent / "copy.pgm").write_bytes(b"contradiction")
+        with self.src.open("w", newline="") as f:
+            csv.writer(f).writerows([FIELDS, *self.rows])
+        before = set(self.src.parent.iterdir())
+        plain = self.cli("--check-only")
+        detailed = self.cli("--check-only", "--explain-quarantine")
+        self.assertEqual(detailed.returncode, 0, detailed.stderr)
+        self.assertEqual(plain.stdout, detailed.stdout)
+        self.assertEqual(plain.stderr, "")
+        self.assertEqual(before, set(self.src.parent.iterdir()))
+        digest, = json.loads(plain.stdout)["quarantined_sha256"]
+        self.assertIn(digest, detailed.stderr)
+        self.assertIn("review line 8 label 0", detailed.stderr)
+        self.assertIn("review line 9 label 1", detailed.stderr)
+        self.assertNotIn("train line", detailed.stderr)
+
     def test_hard_negative(self):
         self.rows[0][-1] = "0"
         with self.assertRaisesRegex(ValueError, "hard negative"):

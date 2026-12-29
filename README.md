@@ -59,6 +59,17 @@ matches across splits fail the run. Same-split duplicates remain. The tool
 does not infer provenance, decode images, detect near duplicates, check
 coordinate disagreements or prove independence. Inspect source IDs manually.
 
+To locate contradictory labels, run
+
+    python marker_split.py reviewed.csv --check-only --explain-quarantine
+
+For each quarantined image, standard error lists its SHA-256 digest and
+the split, CSV line and label of every copy. This also works when removing
+those frames leaves a split without both classes and the run fails. The
+diagnostic omits image paths and session IDs. Review the conflicting lines
+against the source before changing any labels. The same flag works when
+writing a manifest and leaves the JSON summary on standard output unchanged.
+
 When a source spans splits or a frame ID repeats, the error identifies
 both CSV lines. For exact image matches across splits, the error includes
 the total number of conflicting hashes and shows the first line in each
