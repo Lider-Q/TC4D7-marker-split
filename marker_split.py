@@ -68,6 +68,7 @@ def build(source, destination):
                 raise ValueError(f"invalid split: row {i}")
             if assignments.setdefault(sid, split) != split:
                 raise ValueError(f"source spans splits: row {i}")
+            row["frame_id"] = row["frame_id"].strip()
             key = sid, row["frame_id"]
             if key in seen:
                 raise ValueError(f"duplicate frame ID: row {i}")

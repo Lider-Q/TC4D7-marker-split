@@ -38,7 +38,8 @@ These two rows illustrate the format, not a complete dataset. Assign each
 independent capture to train, val or test before running. Use its original
 source ID even after copying or renaming frames. Each split needs both labels
 (1 marker, 0 background); training needs a reviewed hard negative (last field
-1, otherwise 0). Frame IDs must be unique per source. Coordinates pass through
+1, otherwise 0). Session and frame IDs are trimmed before
+comparison and export. Frame IDs must be unique per source. Coordinates pass through
 as finite numbers; use your trainer's convention. Image paths resolve relative
 to the CSV. Use only trusted local inputs.
 

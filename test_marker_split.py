@@ -38,6 +38,12 @@ class SplitTests(unittest.TestCase):
             self.run_build()
         self.assertFalse(self.dest.exists())
 
+    def test_duplicate_frame_with_padding(self):
+        self.rows[1][2] = " 0 "
+        with self.assertRaisesRegex(ValueError, "duplicate frame ID"):
+            self.run_build()
+        self.assertFalse(self.dest.exists())
+
     def test_source(self):
         self.rows[2][1] = "train-run"
         with self.assertRaisesRegex(ValueError, "source spans"):
