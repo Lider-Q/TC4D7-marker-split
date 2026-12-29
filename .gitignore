@@ -4,3 +4,6 @@
 !/marker_split.py
 !/test_marker_split.py
 !/LICENSE
+!/.github/
+!/.github/workflows/
+!/.github/workflows/verify.yml
