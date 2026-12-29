@@ -77,7 +77,10 @@ affected split for up to five groups. Line numbers count blank lines and
 refer to the final physical line of a quoted multiline record. Correct the
 source assignments or annotations and run `--check-only` again.
 
-The output CSV uses the same fields and absolute image paths. Keep it private.
+The output CSV keeps surviving frames in input order, including repeated
+frames within a split. A matching review copy never changes that order.
+An unterminated quoted field fails validation even at the end of the file.
+The output uses the same fields and absolute image paths. Keep it private.
 Existing outputs are never overwritten. Use a new path after each review.
 
 ## Scope

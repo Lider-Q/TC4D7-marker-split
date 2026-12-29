@@ -55,19 +55,28 @@ def check_overlap(digest_members, lines=None):
 FIELDS = "split session_id frame_id image label x y hard_negative".split()
 
 
+def read_rows(stream):
+    reader = csv.reader(stream, strict=True)
+    try:
+        if next(reader, None) != FIELDS:
+            raise ValueError("expected: " + ",".join(FIELDS))
+        for fields in reader:
+            if not fields:
+                continue
+            if len(fields) != len(FIELDS) or any(not value.strip() for value in fields):
+                raise ValueError(f"invalid columns: line {reader.line_num}")
+            yield reader.line_num, dict(zip(FIELDS, fields))
+    except csv.Error as exc:
+        raise ValueError(f"invalid CSV at line {reader.line_num}: {exc}") from exc
+
+
 def build(source, destination=None, *, quarantine_log=None):
     """Validate rows and optionally report conflicting labels to a text stream."""
     assignments = {}
     seen = {}
     groups = defaultdict(list)
     with source.open(encoding="utf-8-sig", newline="") as f:
-        reader = csv.DictReader(f)
-        if reader.fieldnames != FIELDS:
-            raise ValueError("expected: " + ",".join(FIELDS))
-        for row in reader:
-            i = reader.line_num
-            if None in row or any(not (v or "").strip() for v in row.values()):
-                raise ValueError(f"invalid columns: line {i}")
+        for i, row in read_rows(f):
             sid, split = row["session_id"].strip(), row["split"]
             row["session_id"] = sid
             if split not in ("train", "val", "test", "review"):
@@ -124,6 +133,8 @@ def build(source, destination=None, *, quarantine_log=None):
     if not counts["train"]["hard_negative"]:
         raise ValueError("train requires a hard negative")
     if destination is not None:
+        # Restore input order after grouping duplicates and dropping review copies.
+        output.sort(key=lambda row: seen[row["session_id"], row["frame_id"]])
         with destination.open("x", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=FIELDS)
             writer.writeheader()

@@ -70,6 +70,32 @@ class SplitTests(unittest.TestCase):
             self.assertFalse(self.dest.exists())
         self.assertIn("expected:", result.stderr)
 
+    def test_manifest_preserves_frame_order_across_review_and_repeats(self):
+        # A review copy appears before the first training copy of frame 1.
+        self.rows.insert(0, ["review", "audit", "a", "train1.pgm", "1", "0", "0", "0"])
+        self.rows.insert(3, ["train", "train-run", "2", "train0.pgm", "0", "0", "0", "1"])
+        self.rows.insert(4, ["train", "train-run", "3", "bad.pgm", "0", "0", "0", "0"])
+        self.rows.append(["review", "audit", "b", "bad.pgm", "1", "0", "0", "0"])
+        (self.src.parent / "bad.pgm").write_bytes(b"conflicting sample")
+        result = self.run_build()
+        self.assertEqual(result["same_split_repeats"], 1)
+        self.assertEqual(result["quarantined_frames"], 2)
+        with self.dest.open(encoding="utf-8", newline="") as f:
+            actual = [(r["split"], r["frame_id"]) for r in csv.DictReader(f)]
+        self.assertEqual(actual, [
+            ("train", "0"), ("train", "1"), ("train", "2"),
+            ("val", "0"), ("val", "1"), ("test", "0"), ("test", "1"),
+        ])
+
+    def test_unclosed_final_quote_cannot_pass_as_a_valid_annotation(self):
+        with self.src.open("w", newline="") as f:
+            csv.writer(f).writerows([FIELDS, *self.rows[:-1]])
+            f.write(",".join(self.rows[-1][:-1]) + ',"0')
+        result = self.cli(self.dest)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("line 7", result.stderr)
+        self.assertFalse(self.dest.exists())
+
     def test_overlap(self):
         (self.src.parent / "val0.pgm").write_bytes((self.src.parent / "train0.pgm").read_bytes())
         with self.assertRaisesRegex(RuntimeError, "duplicate"):
